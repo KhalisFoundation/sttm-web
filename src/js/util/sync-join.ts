@@ -37,7 +37,7 @@ export async function joinSyncSession(
       const res = await fetch(`${baseUrl}sync/join/${encodeURIComponent(code)}`);
       if (!worthRetrying(res.status)) {
         const body = await res.json().catch(() => undefined);
-        const namespaceString = res.ok && !body?.error ? body?.data?.namespaceString : undefined;
+        const namespaceString = !body?.error ? body?.data?.namespaceString : undefined;
         if (namespaceString) return { ok: true, namespaceString };
         return { ok: false, reason: 'invalid' };
       }
