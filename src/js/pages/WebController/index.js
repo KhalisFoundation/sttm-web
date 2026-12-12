@@ -14,6 +14,7 @@ import { Stub } from '../Search/Layout';
 import ControllerShabad from '@/pages/WebController/shabad';
 import { versesToGurbani } from '@/util';
 import ShabadControls from '@/components/ShabadControls';
+import { joinSyncSession, SYNC_SOCKET_OPTIONS, isSessionGone } from '@/util/sync-join';
 export default class WebControllerPage extends React.PureComponent {
   constructor(props) {
     super(props);
@@ -31,11 +32,24 @@ export default class WebControllerPage extends React.PureComponent {
       codeError: false,
 
       loading: false,
+      // The server is busy or unreachable; trying again.
+      retrying: false,
       desktopSettings: {},
     };
   }
 
   _socket = null;
+
+  // Each join gets a number; an older one still retrying gives up when a
+  // newer one starts or the page is left.
+  _joinId = 0;
+
+  _closeSocket = () => {
+    if (this._socket) {
+      this._socket.disconnect();
+      this._socket = null;
+    }
+  };
 
   _alertOnExit = e => {
     if (this.state.connected) {
@@ -102,75 +116,89 @@ export default class WebControllerPage extends React.PureComponent {
     });
   }
 
-  handleSubmit = (code, pin) => {
-    this.setState({ loading: true });
-    fetch(`${SYNC_API_URL}sync/join/${code}`)
-      .then(r => r.json())
-      .then(({ data, error }) => {
-        if (error || data === undefined) {
-          this.setState({ error, codeError: true, pinError: false, data, connected: false },
-            this.finishLoading);
-        } else {
-          const { namespaceString } = data;
+  handleSubmit = async (code, pin) => {
+    const joinId = ++this._joinId;
+    const current = () => this._mounted && joinId === this._joinId;
+    this.setState({ loading: true, retrying: false, error: false });
 
-          if (window.io !== undefined) {
-            this._socket = window.io(`${SYNC_API_URL}${namespaceString}`);
-
-            this._socket.emit('data', {
-              host: "sttm-web",
-              type: "request-control",
-              pin,
-            });
-
-            this._socket.on('close', () =>
-              this.setState({
-                connected: false,
-                error: false,
-                namespaceString: '',
-                socket: null,
-              })
-            );
-
-            this._socket.on('data', data => {
-              console.log(data);
-              if (data['type'] === 'response-control') {
-                data['success'] ?
-                  this.setState({
-                    connected: true,
-                    namespaceString,
-                    controllerPin: parseInt(pin),
-                    socket: this._socket,
-                    pinError: false,
-                    codeError: false,
-                    desktopSettings: data.settings || null
-                  }, this.finishLoading) :
-                  this.setState({
-                    connected: false,
-                    error: true,
-                    pinError: true,
-                    codeError: false,
-                  }, this.finishLoading);
-              } else if (!data.verseChange && data['host'] !== 'sttm-web') {
-                data['type'] === 'shabad' &&
-                  this.setState({ searchData: data, shabadData: null });
-                data['type'] === 'ceremony' &&
-                  this.handleCeremony(data.id, data.highlight);
-                data['type'] === 'bani' &&
-                  this.handleBani(data.id, data.highlight, data.baniLength, data.mangalPosition);
-                data['type'] === 'settings' &&
-                  this.setState({ desktopSettings: data.settings });
-              }
-            });
-          }
-        }
-      })
-      .catch(error => this.setState({
-        error,
+    const result = await joinSyncSession(SYNC_API_URL, code, {
+      // A busy server or a restart: keep trying for a couple of minutes.
+      onRetry: () => current() && this.setState({ retrying: true }),
+      isCancelled: () => !current(),
+    });
+    if (!current() || result.reason === 'cancelled') return;
+    if (!result.ok) {
+      this.setState({
+        error: true,
+        codeError: result.reason === 'invalid',
         pinError: false,
-        codeError: false,
-        data: null,
-        connected: false
-      }), this.finishLoading);
+        retrying: false,
+        connected: false,
+      }, this.finishLoading);
+      return;
+    }
+    this.setState({ retrying: false });
+    if (window.io === undefined) {
+      this.setState({ error: true, codeError: false, pinError: false, connected: false }, this.finishLoading);
+      return;
+    }
+
+    const { namespaceString } = result;
+    this._closeSocket();
+    const socket = window.io(`${SYNC_API_URL}${namespaceString}`, SYNC_SOCKET_OPTIONS);
+    this._socket = socket;
+
+    socket.emit('data', {
+      host: "sttm-web",
+      type: "request-control",
+      pin,
+    });
+
+    // The desktop ended the session (or it timed out).
+    const ended = () => {
+      if (socket !== this._socket) return;
+      this._closeSocket();
+      this.setState({
+        connected: false,
+        error: false,
+        namespaceString: '',
+        socket: null,
+      }, this.finishLoading);
+    };
+    socket.on('close', ended);
+    // Reconnecting after a drop or a server restart works by itself while
+    // the session is open; once it has ended the server refuses the socket.
+    socket.on('connect_error', error => isSessionGone(error) && ended());
+
+    socket.on('data', data => {
+      if (data['type'] === 'response-control') {
+        data['success'] ?
+          this.setState({
+            connected: true,
+            namespaceString,
+            controllerPin: parseInt(pin),
+            socket,
+            pinError: false,
+            codeError: false,
+            desktopSettings: data.settings || null
+          }, this.finishLoading) :
+          this.setState({
+            connected: false,
+            error: true,
+            pinError: true,
+            codeError: false,
+          }, this.finishLoading);
+      } else if (!data.verseChange && data['host'] !== 'sttm-web') {
+        data['type'] === 'shabad' &&
+          this.setState({ searchData: data, shabadData: null });
+        data['type'] === 'ceremony' &&
+          this.handleCeremony(data.id, data.highlight);
+        data['type'] === 'bani' &&
+          this.handleBani(data.id, data.highlight, data.baniLength, data.mangalPosition);
+        data['type'] === 'settings' &&
+          this.setState({ desktopSettings: data.settings });
+      }
+    });
   };
 
   render() {
@@ -186,6 +214,7 @@ export default class WebControllerPage extends React.PureComponent {
       codeError,
       shabadData,
       loading,
+      retrying,
     } = this.state;
 
     let errorMessage;
@@ -196,7 +225,7 @@ export default class WebControllerPage extends React.PureComponent {
         TEXTS.CONTROLLER_ERROR();
     }
 
-    if (loading && !connected) return (<Stub />);
+    if (loading && !connected && !retrying) return (<Stub />);
 
     return (
       <div className="row controller-row" id="content-root">
@@ -250,7 +279,7 @@ export default class WebControllerPage extends React.PureComponent {
               <h1>{TEXTS.CONTROLLER_TITLE}</h1>
               <p>{TEXTS.CONTROLLER_DESC}</p>
               <p className="sync-form-error">
-                {errorMessage}
+                {retrying ? TEXTS.SYNC_RETRYING : errorMessage}
               </p>
               <form
                 className="sync-form"
@@ -319,5 +348,12 @@ export default class WebControllerPage extends React.PureComponent {
       document.body.appendChild(script);
     }
     window.addEventListener('beforeunload', this._alertOnExit);
+  }
+
+  componentWillUnmount() {
+    this._mounted = false;
+    this._joinId++;
+    this._closeSocket();
+    window.removeEventListener('beforeunload', this._alertOnExit);
   }
 }
