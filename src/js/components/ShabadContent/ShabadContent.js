@@ -307,7 +307,11 @@ class Shabad extends React.PureComponent {
     const isShowFooterNav = this.props.hideMeta === false && !isMultiPage;
     const isShowMetaData = this.props.hideMeta === false && !fullScreenMode;
     const isShowControls = this.props.hideControls === false;
-    const isShowRelatedShabads = !isAmritKeertanRoute && !isSundarGutkaRoute && !fullScreenMode;
+    // Not on Sangat Sync: every phone in the hall would look them up on each
+    // shabad change (a burst of identical requests from one network), and the
+    // page follows the desktop: opening one would leave the session.
+    const isSyncRoute = location.pathname.startsWith('/sync');
+    const isShowRelatedShabads = !isAmritKeertanRoute && !isSundarGutkaRoute && !isSyncRoute && !fullScreenMode;
 
     return (
       <GlobalHotKeys

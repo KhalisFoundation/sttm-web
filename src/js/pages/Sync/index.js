@@ -5,6 +5,7 @@ import { TEXTS, LOCAL_STORAGE_KEY_FOR_SYNC_CODE, SYNC_TYPES } from '../../consta
 import Viewer from './Viewer';
 import BreadCrumb from '../../components/Breadcrumb';
 import { saveToLocalStorage, getStringFromLocalStorage } from '@/util'
+import { joinSyncSession, SYNC_SOCKET_OPTIONS, isSessionGone } from '@/util/sync-join';
 import { connect } from 'react-redux';
 import { setFullScreenMode } from '../../features/actions';
 /**
@@ -30,6 +31,7 @@ class Sync extends React.PureComponent {
    * @property {boolean} connected
    * @property {string} namespaceString
    * @property {any} error
+   * @property {boolean} retrying the server is busy or unreachable; trying again
    * @property {any} data
    *
    * @memberof Sync
@@ -38,8 +40,13 @@ class Sync extends React.PureComponent {
     connected: false,
     namespaceString: '',
     error: null,
+    retrying: false,
     data: {},
   };
+
+  // Each join gets a number; an older one still retrying gives up when a
+  // newer one starts or the page is left.
+  _joinId = 0;
 
   /**
    * Mount Safe setState
@@ -52,7 +59,7 @@ class Sync extends React.PureComponent {
   _mounted = false;
 
   render() {
-    const { connected, error } = this.state;
+    const { connected, error, retrying } = this.state;
     const { fullScreenMode } = this.props;
     return (
       <div className="row" id="content-root">
@@ -81,7 +88,7 @@ class Sync extends React.PureComponent {
               <Viewer showFullScreen={fullScreenMode} {...this.state} />
             </div>
           ) : (
-              <Sync.Form onSubmit={this.handleSubmit} error={error} getCode={this.getPrevCode} />
+              <Sync.Form onSubmit={this.handleSubmit} error={error} retrying={retrying} getCode={this.getPrevCode} />
             )}
         </div>
       </div>
@@ -95,6 +102,7 @@ class Sync extends React.PureComponent {
 
   stopSync = () => {
     const {setFullScreenMode} = this.props;
+    this._closeSocket();
     this.setState({ connected: false });
     setFullScreenMode(false)
 
@@ -153,9 +161,9 @@ class Sync extends React.PureComponent {
 
   componentWillUnmount() {
     this._mounted = false;
-    if (this.state.connected && this._socket) {
-      // this._socket.disconnect();
-    }
+    this._joinId++;
+    // Nothing on this page can use the socket once it's left.
+    this._closeSocket();
     window.removeEventListener('beforeunload', this._alertOnExit);
   }
 
@@ -167,11 +175,15 @@ class Sync extends React.PureComponent {
    * @static
    * @memberof Sync
    */
-  static Form = ({ onSubmit, error, getCode }) => (
+  static Form = ({ onSubmit, error, retrying, getCode }) => (
     <React.Fragment>
       <h1>{TEXTS.SYNC_TITLE}</h1>
       <p>{TEXTS.SYNC_DESCRIPTION}</p>
-      {error && <h5 className="sync-form-error">{TEXTS.SYNC_ERROR}</h5>}
+      {retrying ? (
+        <h5 className="sync-form-notice">{TEXTS.SYNC_RETRYING}</h5>
+      ) : (
+        error && <h5 className="sync-form-error">{error === 'ended' ? TEXTS.SYNC_ENDED : TEXTS.SYNC_ERROR}</h5>
+      )}
       <form
         className="sync-form"
         onSubmit={e => {
@@ -209,59 +221,67 @@ class Sync extends React.PureComponent {
     </React.Fragment>
   );
 
+  _closeSocket = () => {
+    if (this._socket) {
+      this._socket.disconnect();
+      this._socket = null;
+    }
+  };
+
   /**
    * Handle Submit
    * @param {string} code
    * @memberof ItemList
    */
-  handleSubmit = code => {
-    Promise.all([
-      fetch(`${SYNC_API_URL}sync/join/${code}`).then(r => r.json()),
+  handleSubmit = async code => {
+    const joinId = ++this._joinId;
+    const current = () => this._mounted && joinId === this._joinId;
+    this._setState({ error: null, retrying: false });
+
+    const [result] = await Promise.all([
+      joinSyncSession(SYNC_API_URL, code, {
+        // A busy server (a whole hall joining at once) or a restart: keep
+        // trying for a couple of minutes instead of asking people to.
+        onRetry: () => current() && this._setState({ retrying: true }),
+        isCancelled: () => !current(),
+      }),
       this._socketIoReady,
-    ])
-      .then(([{ data, error }]) => {
-        if (error || data === undefined) {
-          this._setState({ error, data, connected: false });
-        } else {
-          const { namespaceString } = data;
-          this._setState({ connected: true, namespaceString });
+    ]);
+    if (!current() || result.reason === 'cancelled') return;
+    if (!result.ok || window.io === undefined) {
+      this._setState({ error: result.reason || 'unavailable', retrying: false, data: {}, connected: false });
+      return;
+    }
 
-          /*showToast(
-            TEXTS.SYNC_NOTIFICATION(code),
-            Infinity,
-            'toast-notification-green'
-          );*/
+    const { namespaceString } = result;
+    this._closeSocket();
+    this._setState({ connected: true, retrying: false, error: null, namespaceString });
+    saveToLocalStorage(LOCAL_STORAGE_KEY_FOR_SYNC_CODE, code);
 
-          saveToLocalStorage(LOCAL_STORAGE_KEY_FOR_SYNC_CODE, code);
+    const socket = window.io(`${SYNC_API_URL}${namespaceString}`, SYNC_SOCKET_OPTIONS);
+    this._socket = socket;
 
-          if (window.io !== undefined) {
-            this._socket = window.io(`${SYNC_API_URL}${namespaceString}`);
+    // Only a shabad, bani or ceremony replaces what's shown. The
+    // desktop also sends other messages (eg: `settings` whenever a
+    // setting such as the translation source changes); taking those
+    // as the data left the viewer loading until the next verse.
+    const viewerTypes = Object.values(SYNC_TYPES);
+    socket.on('data', data => {
+      if (data && viewerTypes.includes(data.type)) {
+        this._setState({ data });
+      }
+    });
 
-            // Only a shabad, bani or ceremony replaces what's shown. The
-            // desktop also sends other messages (eg: `settings` whenever a
-            // setting such as the translation source changes); taking those
-            // as the data left the viewer loading until the next verse.
-            const viewerTypes = Object.values(SYNC_TYPES);
-            this._socket.on('data', data => {
-              if (data && viewerTypes.includes(data.type)) {
-                this._setState({ data });
-              }
-            });
-
-            this._socket.on('close', () =>
-              this._setState({
-                connected: false,
-                data: {},
-                error: null,
-                namespaceString: '',
-              })
-            );
-          } else {
-            // TODO: idk how to wait for io to come on window, setInterval? eww.
-          }
-        }
-      })
-      .catch(error => this._setState({ error, data: null, connected: false }));
+    // The desktop ended the session (or it timed out).
+    const ended = () => {
+      if (socket !== this._socket) return;
+      this._closeSocket();
+      this._setState({ connected: false, data: {}, error: 'ended', namespaceString: '' });
+    };
+    socket.on('close', ended);
+    // Reconnecting after a drop or a server restart works by itself while
+    // the session is open; once it has ended the server refuses the socket.
+    socket.on('connect_error', error => isSessionGone(error) && ended());
   };
 }
 
