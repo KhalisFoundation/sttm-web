@@ -21,7 +21,25 @@ describe('joinSyncSession', () => {
       ok: true,
       namespaceString: 'ABC-XYZ',
     });
-    expect((global.fetch as jest.Mock).mock.calls[0][0]).toBe('https://api/sync/join/ABC-XYZ');
+    expect((global.fetch as jest.Mock).mock.calls[0]).toEqual(['https://api/sync/join/ABC-XYZ', { credentials: 'include' }]);
+  });
+
+  // The cookie in the answer keeps this device on the session's server copy.
+  it('asks again without credentials when the browser refuses them', async () => {
+    global.fetch = jest
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue(reply(200, { data: { namespaceString: 'ABC-XYZ' } }));
+    const onRetry = jest.fn();
+    await expect(joinSyncSession('https://api/', 'ABC-XYZ', { ...noWait, onRetry })).resolves.toEqual({
+      ok: true,
+      namespaceString: 'ABC-XYZ',
+    });
+    expect((global.fetch as jest.Mock).mock.calls).toEqual([
+      ['https://api/sync/join/ABC-XYZ', { credentials: 'include' }],
+      ['https://api/sync/join/ABC-XYZ'],
+    ]);
+    expect(onRetry).not.toHaveBeenCalled();
   });
 
   it("doesn't retry a code that isn't an open session", async () => {
@@ -35,6 +53,8 @@ describe('joinSyncSession', () => {
       .fn()
       .mockResolvedValueOnce(reply(429))
       .mockResolvedValueOnce(reply(502))
+      // Offline: fails with and without credentials.
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValue(reply(200, { data: { namespaceString: 'ABC-XYZ' } }));
     const onRetry = jest.fn();

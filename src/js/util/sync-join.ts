@@ -26,6 +26,19 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 // once) and 5xx (a restart or deploy) pass; so does a network error.
 const worthRetrying = (status: number) => status === 429 || status >= 500;
 
+// Asked with credentials, so the browser keeps the cookie the answer sets: it
+// leads this device's socket to the server copy holding the session, when the
+// API runs on several. A server that answers "*" (older API versions) makes
+// the browser refuse a credentialed request, so that one is asked again
+// without; a real network error fails both ways and is retried as before.
+const ask = async (url: string) => {
+  try {
+    return await fetch(url, { credentials: 'include' });
+  } catch {
+    return fetch(url);
+  }
+};
+
 export async function joinSyncSession(
   baseUrl: string,
   code: string,
@@ -34,7 +47,7 @@ export async function joinSyncSession(
   for (let attempt = 0; ; attempt++) {
     if (isCancelled()) return { ok: false, reason: 'cancelled' };
     try {
-      const res = await fetch(`${baseUrl}sync/join/${encodeURIComponent(code)}`);
+      const res = await ask(`${baseUrl}sync/join/${encodeURIComponent(code)}`);
       if (!worthRetrying(res.status)) {
         const body = await res.json().catch(() => undefined);
         const namespaceString = !body?.error ? body?.data?.namespaceString : undefined;
@@ -53,8 +66,9 @@ export async function joinSyncSession(
 // Sockets start on websocket, and fall back to polling only where websockets
 // are blocked. Polling needs every request of a connection to reach the same
 // server copy, which a cross-site page can't promise once the API runs on
-// several copies.
-export const SYNC_SOCKET_OPTIONS = { transports: ['websocket', 'polling'], tryAllTransports: true };
+// several copies. With credentials, so the session's cookie (see `ask`) goes
+// with polling requests too; websocket handshakes always carry it.
+export const SYNC_SOCKET_OPTIONS = { transports: ['websocket', 'polling'], tryAllTransports: true, withCredentials: true };
 
 // The server refuses a socket for a session that has ended with this message.
 export const isSessionGone = (error: unknown) =>
