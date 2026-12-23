@@ -400,12 +400,14 @@ class Home extends React.PureComponent {
                   </div>
                 </form>
               </div>
-              <div className="apps-container">
-                <SehajPaathLink />
-                <BaaniLinks />
-                <HomePageIcons />
+              <div className="home-below-search">
+                <div className="apps-container">
+                  <SehajPaathLink />
+                  <BaaniLinks />
+                  <HomePageIcons />
+                </div>
+                <DonationAppeal />
               </div>
-              <DonationAppeal />
 
               {showDoodle && (
                 <a

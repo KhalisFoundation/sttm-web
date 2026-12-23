@@ -1,5 +1,13 @@
-// The year-end appeal: a card under the home page's shortcuts, as wide as the
-// search box. White fading into the site's blue.
+// Holds the shortcuts and the year-end appeal, so a phone can show the appeal
+// first.
+.home-below-search {
+  display: flex;
+  flex-direction: column;
+}
+
+// The year-end appeal: a card as wide as the search box, white fading into the
+// site's blue. It sits under the shortcuts, and above them on a phone, where
+// it would otherwise be off screen.
 .donation-appeal {
   background: linear-gradient(95deg, #fff 0%, mix($sttm-blue, #fff, 14%) 100%);
   border-radius: 12px;
@@ -12,6 +20,7 @@
   margin: 36px auto;
   max-width: 625px;
   padding: 24px;
+  width: 100%;
 
   .dark-mode & {
     background: linear-gradient(95deg, rgba($sttm-blue, 0) 0%, rgba($sttm-blue, 0.35) 100%);
@@ -20,6 +29,8 @@
 
   @media screen and (max-width: 45.999999em) {
     margin: 36px 12px;
+    order: -1;
+    width: auto;
   }
 
   p {
