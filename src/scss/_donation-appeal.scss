@@ -1,0 +1,94 @@
+// The year-end appeal: a card under the home page's shortcuts, as wide as the
+// search box. White fading into the site's blue.
+.donation-appeal {
+  background: linear-gradient(95deg, #fff 0%, mix($sttm-blue, #fff, 14%) 100%);
+  border-radius: 12px;
+  color: $sttm-black;
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  gap: 12px;
+  line-height: 1.5;
+  margin: 36px auto;
+  max-width: 625px;
+  padding: 24px;
+
+  .dark-mode & {
+    background: linear-gradient(95deg, rgba($sttm-blue, 0) 0%, rgba($sttm-blue, 0.35) 100%);
+    color: $sttm-white;
+  }
+
+  @media screen and (max-width: 45.999999em) {
+    margin: 36px 12px;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  strong {
+    font-weight: 600;
+  }
+
+  &__greeting {
+    opacity: 0.7;
+  }
+
+  // Sits close under the greeting, as its headline.
+  &__title {
+    color: $sttm-blue;
+
+    .dark-mode & {
+      color: $sttm-white;
+    }
+
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.3;
+    margin-top: -12px;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  &__button {
+    border: 1px solid transparent;
+    border-radius: 5px;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 6px 12px;
+    text-decoration: none;
+    transition: 0.2s ease-in;
+  }
+
+  // Under .donation-appeal so these win over the site's link colours.
+  & &__button--solid {
+    background-color: $sttm-blue;
+    color: $sttm-white;
+
+    &:hover {
+      background-color: $sttm-darkest-blue;
+    }
+  }
+
+  & &__button--ghost {
+    border-color: $sttm-blue;
+    color: $sttm-blue;
+
+    &:hover {
+      background-color: rgba($sttm-blue, 0.1);
+    }
+
+    .dark-mode & {
+      border-color: $sttm-white;
+      color: $sttm-white;
+
+      &:hover {
+        background-color: rgba($sttm-white, 0.1);
+      }
+    }
+  }
+}

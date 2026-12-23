@@ -15,6 +15,7 @@ import GurmukhiKeyboardToggleButton from '@/components/GurmukhiKeyboardToggleBut
 import AutoDetectGurmukhiToggle from '@/components/AutoDetectGurmukhiToggle';
 
 import HomePageIcons from './HomePageIcons';
+import DonationAppeal from './DonationAppeal';
 import {
   SOURCES,
   SEARCH_TYPES,
@@ -404,6 +405,7 @@ class Home extends React.PureComponent {
                 <BaaniLinks />
                 <HomePageIcons />
               </div>
+              <DonationAppeal />
 
               {showDoodle && (
                 <a
