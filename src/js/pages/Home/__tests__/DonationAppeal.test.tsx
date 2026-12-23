@@ -6,7 +6,7 @@ import DonationAppeal from '../DonationAppeal';
 const LINES = [
   'ਵਾਹਿਗੁਰੂ ਜੀ ਕਾ ਖਾਲਸਾ, ਵਾਹਿਗੁਰੂ ਜੀ ਕੀ ਫ਼ਤਿਹ',
   'SikhiToTheMax needs your help.',
-  'We want to keep building it for you and your sangat, and we can’t do it alone. If it has been part of your day, please give before Dec 31, while your year-end seva is still doubled.',
+  'We want to keep building for you, but we can’t do it alone. If it has been part of your day, please give before Dec 31, while your year-end seva is still doubled.',
 ];
 
 const setToday = (date: Date) => {
