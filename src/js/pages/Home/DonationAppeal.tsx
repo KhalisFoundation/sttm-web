@@ -1,11 +1,10 @@
 import React from 'react';
 
-const DONATE_URL = 'https://dvn.org/onlinesangat';
-const NOTE_URL =
-  'https://khalisfoundation.substack.com/p/i-need-your-help-with-khalis';
-
-/** Midnight after 31 December 2026, in the reader's own time zone. */
-const APPEAL_OVER = new Date(2027, 0, 1);
+import {
+  DONATE_URL,
+  NOTE_URL,
+  isDonationAppealOn,
+} from '@/util/donation-appeal';
 
 /**
  * The year-end appeal: a card under the home page's shortcuts. It shows
@@ -13,7 +12,7 @@ const APPEAL_OVER = new Date(2027, 0, 1);
  * on the day.
  */
 const DonationAppeal = () => {
-  if (Date.now() >= APPEAL_OVER.getTime()) return null;
+  if (!isDonationAppealOn()) return null;
 
   return (
     <aside className="donation-appeal" aria-label="Year-end appeal">
