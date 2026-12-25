@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import BarsIcon from '../Icons/Bars';
 import BackIcon from '../Icons/Back';
 import UserLoginMenu from './UserLoginMenu';
+import DonateLink from './DonateLink';
 import { SunIcon } from '../Icons/SunIcon';
 import { NightIcon } from '../Icons/NightIcon';
 import store from '@/features/store';
@@ -217,14 +218,7 @@ const Menu = (props: Props) => {
             </span>
           </li>
           <li className="donate-button">
-            <Link
-              className="donate-button-text"
-              to={{ pathname: 'https://khalisfoundation.org/donate/' }}
-              target="_blank"
-              onClick={toggleMenu}
-            >
-              Donate
-            </Link>
+            <DonateLink onClick={toggleMenu} />
           </li>
           <UserLoginMenu toggleMenu={toggleMenu} />
 

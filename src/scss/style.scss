@@ -418,6 +418,25 @@ select {
       color: $sttm-darker-grey !important;
     }
   }
+
+}
+
+// The "1" on the Donate button while the year-end appeal is on. The selector
+// is this long to win over the menu's own rules for spans.
+.top-bar-right .menu .donate-button .donate-button-badge {
+  background-color: #d0021b;
+  border-radius: 9px;
+  color: white;
+  display: inline-block;
+  font-size: 12px;
+  font-weight: bold;
+  height: 18px;
+  line-height: 18px;
+  margin: 0 0 0 6px;
+  min-width: 18px;
+  padding: 0;
+  text-align: center;
+  vertical-align: middle;
 }
 
 body:not(.dark-mode) a {
