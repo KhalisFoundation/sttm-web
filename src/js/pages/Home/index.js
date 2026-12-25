@@ -15,6 +15,7 @@ import GurmukhiKeyboardToggleButton from '@/components/GurmukhiKeyboardToggleBut
 import AutoDetectGurmukhiToggle from '@/components/AutoDetectGurmukhiToggle';
 
 import HomePageIcons from './HomePageIcons';
+import DonationAppeal from './DonationAppeal';
 import {
   SOURCES,
   SEARCH_TYPES,
@@ -399,10 +400,13 @@ class Home extends React.PureComponent {
                   </div>
                 </form>
               </div>
-              <div className="apps-container">
-                <SehajPaathLink />
-                <BaaniLinks />
-                <HomePageIcons />
+              <div className="home-below-search">
+                <div className="apps-container">
+                  <SehajPaathLink />
+                  <BaaniLinks />
+                  <HomePageIcons />
+                </div>
+                <DonationAppeal />
               </div>
 
               {showDoodle && (
